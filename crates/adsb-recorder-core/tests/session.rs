@@ -352,6 +352,43 @@ fn a_silence_and_its_end_are_written_into_the_file() {
 }
 
 #[test]
+fn a_short_name_for_the_screen_never_goes_into_the_file() {
+    let folder = Folder::new();
+    let path = folder.file();
+    let label = "ble:0000180d-0000-1000-8000-00805f9b34fb/00002a37-0000-1000-8000-00805f9b34fb";
+    let mut cfg = config(&path);
+    cfg.sources = vec![label.to_owned()];
+    cfg.status_names = BTreeMap::from([(label.to_owned(), "short-name".to_owned())]);
+    cfg.silence_alarm = Duration::from_millis(100);
+    let (mut session, sink, _stop) = Session::create(cfg).unwrap();
+    let thread = thread::spawn(move || {
+        sink.event(label, Direction::In, None, Payload::Bytes(vec![1]));
+        thread::sleep(Duration::from_millis(400));
+        sink.event(label, Direction::In, None, Payload::Bytes(vec![2]));
+        sink.note(Level::Info, Some(label), "a note");
+        sink.alert(Some(label), "an alert");
+    });
+    session.run().unwrap();
+    thread.join().unwrap();
+    let summary = session.finish("ended").unwrap();
+
+    assert_eq!(summary.sources[0].src, label);
+    assert!(!fs::read_to_string(&path).unwrap().contains("short-name"));
+    let recording = read(&path);
+    assert_eq!(recording.header.sources, [label]);
+    assert_eq!(recording.events.len(), 2);
+    assert!(recording.events.iter().all(|event| event.src == label));
+    // The two alarm notes, the note and the alert.
+    assert_eq!(recording.notes.len(), 4);
+    assert!(
+        recording
+            .notes
+            .iter()
+            .all(|n| n.src.as_deref() == Some(label))
+    );
+}
+
+#[test]
 fn a_running_session_puts_each_event_on_the_disk_and_counts_it() {
     let folder = Folder::new();
     let path = folder.file();

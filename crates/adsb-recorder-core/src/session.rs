@@ -56,17 +56,22 @@ pub struct SessionConfig {
     pub meta: BTreeMap<String, String>,
     /// The `src` labels whose payloads are GDL 90.
     pub gdl90_sources: Vec<String>,
-    /// How long a source can give nothing before the alarm.
+    /// How long a source can give nothing before the alarm. `Duration::MAX`
+    /// means no silence alarm.
     pub silence_alarm: Duration,
     /// How long to record, from the start. `None` for no limit.
     pub max_duration: Option<Duration>,
     /// What to show on the screen.
     pub status: StatusMode,
+    /// Short names for the status line, by `src` label. A source with no name
+    /// here is shown by its label. The file, the alarms, the alerts and the
+    /// summary always have the label.
+    pub status_names: BTreeMap<String, String>,
 }
 
 impl SessionConfig {
     /// A config with no sources and no meta, a silence alarm of 5 seconds, no
-    /// time limit, and the status on standard error.
+    /// time limit, and the status on standard error, with no short names.
     pub fn new(
         out_path: impl Into<PathBuf>,
         tool: impl Into<String>,
@@ -82,6 +87,7 @@ impl SessionConfig {
             silence_alarm: Duration::from_secs(5),
             max_duration: None,
             status: StatusMode::Stderr,
+            status_names: BTreeMap::new(),
         }
     }
 }
@@ -368,6 +374,7 @@ pub struct Session {
     stats: StatsHandle,
     watch: SilenceWatch,
     screen: Screen,
+    status_names: BTreeMap<String, String>,
     clock: Clock,
     stop: StopFlag,
     out_path: PathBuf,
@@ -409,6 +416,7 @@ impl Session {
             stats: StatsHandle::new(stats, clock),
             watch: SilenceWatch::new(cfg.silence_alarm),
             screen: Screen::new(cfg.status, io::stderr().is_terminal()),
+            status_names: cfg.status_names,
             clock,
             stop: stop.clone(),
             out_path: cfg.out_path,
@@ -566,11 +574,15 @@ impl Session {
             self.next_tick_ns = (second + 1) * NS_PER_SECOND;
             self.writer.sync()?;
             if self.screen.mode != StatusMode::Quiet {
-                let line = status::status_line(&self.stats.snapshot());
+                let line = self.status_line();
                 self.screen.status(&line, second);
             }
         }
         Ok(())
+    }
+
+    fn status_line(&self) -> String {
+        status::status_line(&self.stats.snapshot(), &self.status_names)
     }
 
     fn raise(&mut self, alarm: Alarm) -> io::Result<()> {
@@ -591,11 +603,18 @@ impl Session {
 mod tests {
     use super::*;
 
+    fn temp_path(test: &str) -> PathBuf {
+        let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let name = format!(
+            "adsbrec-core-unit-{test}-{}-{nanos}.jsonl",
+            std::process::id()
+        );
+        std::env::temp_dir().join(name)
+    }
+
     #[test]
     fn what_was_given_before_finish_is_written_with_no_grace_time_left() {
-        let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let name = format!("adsbrec-core-unit-{}-{nanos}.jsonl", std::process::id());
-        let path = std::env::temp_dir().join(name);
+        let path = temp_path("finish");
         let mut cfg = SessionConfig::new(&path, "test", "generic");
         cfg.status = StatusMode::Quiet;
         let (session, sink, _stop) = Session::create(cfg).unwrap();
@@ -606,6 +625,20 @@ mod tests {
         let summary = session.finish_within("at once", Duration::ZERO);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(summary.unwrap().events, 100);
+    }
+
+    #[test]
+    fn the_status_line_has_the_short_names_of_the_config() {
+        let path = temp_path("names");
+        let mut cfg = SessionConfig::new(&path, "test", "generic");
+        cfg.status = StatusMode::Quiet;
+        cfg.sources = vec!["ble:long".to_owned(), "udp:1".to_owned()];
+        cfg.status_names = BTreeMap::from([("ble:long".to_owned(), "ble:s".to_owned())]);
+        let (session, _sink, _stop) = Session::create(cfg).unwrap();
+        let line = session.status_line();
+        drop(session);
+        std::fs::remove_file(&path).unwrap();
+        assert!(line.contains("  ble:s waiting  udp:1 waiting"), "{line}");
     }
 
     #[test]

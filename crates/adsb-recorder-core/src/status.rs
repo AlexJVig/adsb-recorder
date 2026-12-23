@@ -21,17 +21,20 @@ fn is_exchange(src: &str) -> bool {
 /// The status line for this snapshot, for example
 /// `00:12:07  udp:4000 312/s  ws:/status waiting | gdl90 hb 1 bad 0 | 41.2 MB`.
 ///
+/// A source is shown by its short name in `names`, which has the `src` labels
+/// as its keys, and by its label when it has no name there.
+///
 /// It leaves out the `http:` sources. It shows the GDL 90 part when a source
 /// that is marked as GDL 90 has given data, with the counts of all such sources
 /// added. The size at the end is that of all payloads.
-pub fn status_line(snapshot: &Snapshot) -> String {
+pub fn status_line(snapshot: &Snapshot, names: &BTreeMap<String, String>) -> String {
     let mut line = format_elapsed(snapshot.at_ns);
     for source in &snapshot.sources {
         if is_exchange(&source.src) {
             continue;
         }
         line += "  ";
-        line += &source.src;
+        line += names.get(&source.src).unwrap_or(&source.src);
         if source.first_in_ns.is_none() {
             line += " waiting";
         } else {
@@ -200,7 +203,8 @@ pub struct SilenceWatch {
 }
 
 impl SilenceWatch {
-    /// A watch that calls a source silent after `limit` with no data.
+    /// A watch that calls a source silent after `limit` with no data. With
+    /// `Duration::MAX` it never does.
     pub fn new(limit: Duration) -> SilenceWatch {
         SilenceWatch {
             limit_ns: u64::try_from(limit.as_nanos()).unwrap_or(u64::MAX),
@@ -309,7 +313,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            status_line(&snapshot),
+            status_line(&snapshot, &BTreeMap::new()),
             "00:12:07  udp:4000 312/s  ws:/traffic 14/s  ws:/status 1/s | \
              gdl90 hb 1 own 1 trf 290 upl 12 bad 0 | 41.2 MB"
         );
@@ -323,11 +327,53 @@ mod tests {
             ..SourceStats::default()
         };
         let snapshot = at(3, vec![waiting, source("ws:/status", 0, 12)]);
+        let none = BTreeMap::new();
         assert_eq!(
-            status_line(&snapshot),
+            status_line(&snapshot, &none),
             "00:00:03  udp:4000 waiting  ws:/status 0/s | 12 B"
         );
-        assert_eq!(status_line(&at(0, vec![])), "00:00:00 | 0 B");
+        assert_eq!(status_line(&at(0, vec![]), &none), "00:00:00 | 0 B");
+    }
+
+    #[test]
+    fn a_source_with_a_short_name_is_shown_by_it() {
+        const LONG: &str =
+            "ble:0000180d-0000-1000-8000-00805f9b34fb/00002a37-0000-1000-8000-00805f9b34fb";
+        const OTHER: &str =
+            "ble:6e400001-b5a3-f393-e0a9-e50e24dcca9e/6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+        let mut silent = SourceStats {
+            src: OTHER.to_owned(),
+            ..SourceStats::default()
+        };
+        let request = source("http:GET /x", 0, 0);
+        let snapshot = at(
+            5,
+            vec![source(LONG, 2, 1200), silent.clone(), request.clone()],
+        );
+        assert_eq!(
+            status_line(&snapshot, &BTreeMap::new()),
+            format!("00:00:05  {LONG} 2/s  {OTHER} waiting | 1.2 kB")
+        );
+        // A name for a label that is not there does nothing, and a name does
+        // not bring an `http:` source into the line.
+        let names = BTreeMap::from(
+            [
+                (LONG, "ble:2a37"),
+                ("ble:not/here", "ble:ffff"),
+                ("http:GET /x", "x"),
+            ]
+            .map(|(label, name)| (label.to_owned(), name.to_owned())),
+        );
+        assert_eq!(
+            status_line(&snapshot, &names),
+            format!("00:00:05  ble:2a37 2/s  {OTHER} waiting | 1.2 kB")
+        );
+        silent.first_in_ns = Some(0);
+        let snapshot = at(5, vec![source(LONG, 2, 1200), silent, request]);
+        assert_eq!(
+            status_line(&snapshot, &names),
+            format!("00:00:05  ble:2a37 2/s  {OTHER} 0/s | 1.2 kB")
+        );
     }
 
     #[test]
@@ -345,7 +391,7 @@ mod tests {
         counts.bad = 4;
         second.gdl90 = Some(counts);
         assert_eq!(
-            status_line(&at(1, vec![first, second])),
+            status_line(&at(1, vec![first, second]), &BTreeMap::new()),
             "00:00:01  udp:1 0/s  serial:x 0/s | \
              gdl90 hb 0 alt 1 trf 7 ff 60 x25 50 x26 40 bad 4 | 0 B"
         );
@@ -403,5 +449,17 @@ mod tests {
         assert_eq!(watch.data("udp:4000", 744_400 * ms), None);
         // It can go silent again.
         assert_eq!(watch.check(750_000 * ms).len(), 1);
+    }
+
+    #[test]
+    fn with_the_longest_limit_no_source_is_ever_silent() {
+        const YEAR: u64 = 365 * 24 * 3600 * NS_PER_SECOND;
+        let mut watch = SilenceWatch::new(Duration::MAX);
+        assert_eq!(watch.data("ble:a/b", 0), None);
+        for now_ns in [6 * NS_PER_SECOND, YEAR, 100 * YEAR] {
+            assert!(watch.check(now_ns).is_empty(), "{now_ns}");
+        }
+        // No silence, so no end of one either.
+        assert_eq!(watch.data("ble:a/b", 100 * YEAR), None);
     }
 }
