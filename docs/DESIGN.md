@@ -70,12 +70,12 @@ Library name `adsb_recorder_core`. Modules:
 |---|---|
 | `clock` | `Clock`: made at the start; `now_ns()` from a monotonic clock; the start as Unix milliseconds and as RFC 3339 text. The date arithmetic is our own, with tests: no date crate |
 | `record` | `Header`, `Event`, `Note`, `Footer`, the `Record` enum, `Direction`, `Level`, `Payload` (`Bytes` or `Text`); to and from one JSON line, exactly as FORMAT.md says |
-| `writer` | `RecordingWriter<W: Write>`: header first, then records; counts events and payload bytes; `finish(reason)` writes the footer |
+| `writer` | `RecordingWriter<W: SyncWrite>`: header first, then records; counts events and payload bytes; `finish(t, reason)` writes the footer. `SyncWrite` is `Write` with a `sync()`, for a file or for memory |
 | `reader` | `RecordingReader<R: BufRead>`: gives the header, then each record; ignores unknown fields and unknown types; refuses an unknown version; reports a cut last line without failing on the lines before it |
-| `gdl90` | A streaming frame splitter (flag byte `0x7E`), the byte un-stuffing (`0x7D`), the CRC check, and the message ID of a frame. For the status only. Checked against the examples of the FAA's public GDL 90 document |
+| `gdl90` | A streaming frame splitter (flag byte `0x7E`), the byte un-stuffing (`0x7D`), the CRC check, and the message ID of a frame. For the status only. Also `encode_frame`, which a simulated receiver needs. Compared on 2026-12-23 with section 2.2 of the FAA's public GDL 90 document (560-1058-00 Rev A): its CRC code, and its example heartbeat |
 | `stats` | Counters for each source: events, bytes, the time of the last one, the rate over the last second. For sources marked as GDL 90: counters for each message ID, and bad frames. A handle that other threads can read |
 | `status` | Makes the status line and the alarm lines from the stats |
-| `session` | `SessionConfig`, `Session`, `Sink`, `StopFlag`, `Summary`, and `install_ctrl_c()` |
+| `session` | `SessionConfig`, `Session`, `Sink`, `StopFlag`, `RunEnd`, `Summary`, and `install_ctrl_c()` |
 
 ### Session
 
@@ -92,21 +92,40 @@ pub struct SessionConfig {
     pub status: StatusMode,        // Stderr or Quiet
 }
 
+impl SessionConfig {
+    pub fn new(out_path, tool, profile) -> SessionConfig;   // the rest at its default
+}
+
 impl Session {
     pub fn create(cfg: SessionConfig) -> io::Result<(Session, Sink, StopFlag)>;
     pub fn stats(&self) -> StatsHandle;
     pub fn run(&mut self) -> io::Result<()>;      // until the stop flag, the time limit, or no sink is left
+    pub fn ended_by(&self) -> Option<RunEnd>;     // why run() returned
     pub fn finish(self, reason: &str) -> io::Result<Summary>;
 }
 
-impl Sink {   // Clone + Send
+impl Sink {   // Clone + Send + Sync
     pub fn event(&self, src: &str, dir: Direction, peer: Option<String>, payload: Payload);
     pub fn note(&self, level: Level, src: Option<&str>, text: impl Into<String>);
+    pub fn alert(&self, src: Option<&str>, text: impl Into<String>);  // a warn note, and a full line on the screen
     pub fn now_ns(&self) -> u64;
 }
 ```
 
-`Session::create` refuses to write over a file that exists.
+- `Session::create` refuses to write over a file that exists.
+- When `run()` returns, also with an error, the stop flag is set, so that the
+  sources end.
+- `finish()` writes every record that was given before the call. For records
+  given during the call, it waits 300 ms.
+- A link crate writes nothing to stderr while `run()` runs, because that
+  breaks the status line. It uses `Sink::alert`.
+- A source thread reads with a timeout, so that it sees the stop flag.
+- `install_ctrl_c` catches Ctrl-C, and on Unix also SIGTERM and SIGHUP (a
+  closed terminal window). The first one sets the stop flag. A second one
+  ends the process at once.
+- The order in a link crate's `main`: `create`, `install_ctrl_c`, start the
+  sources with clones of the sink and the stop flag, `run()`, add the last
+  records, `finish()`.
 
 ### Status
 
@@ -119,15 +138,22 @@ terminal, one line each 10 seconds. Alarms are full lines that stay.
    00:12:24  data is back on udp:4000 after 15 s
 ```
 
-A source gets the silence alarm only after it has given data one time. A
-source that never gave data is shown as `waiting`.
+- A source gets the silence alarm only after it has given data one time. A
+  source that never gave data is shown as `waiting`.
+- An `http:` source is not in the status line and gets no silence alarm: it
+  speaks one time and then is silent by design.
+- The GDL 90 numbers are rates in the last second, summed over all GDL 90
+  sources. `bad` is a total. At most six message types are shown, and the
+  heartbeat always is.
+- The size is the sum of the payloads, not the size of the file.
+- Only `in` events count for a rate and for a silence.
 
 ### Dependencies of the core
 
 | Crate | Why plain code will not do |
 |---|---|
 | `serde`, `serde_json` | To write and, above all, to read JSON correctly |
-| `ctrlc` | The standard library cannot catch Ctrl-C |
+| `ctrlc`, with `termination` | The standard library cannot catch Ctrl-C, SIGTERM or SIGHUP |
 
 ## Wi-Fi: `adsb-wifi-recorder`
 
