@@ -55,4 +55,4 @@ Each command has `--help`. Stop a recording with Ctrl-C.
 
 ## License
 
-Not chosen yet. Until then, all rights are reserved and nothing is published.
+MIT. See [LICENSE](LICENSE). The crates are not published yet.

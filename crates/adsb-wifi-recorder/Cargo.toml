@@ -4,6 +4,7 @@ description = "Records what an ADS-B receiver sends to an EFB app over Wi-Fi: UD
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 

@@ -5,8 +5,9 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-# No license is chosen yet. Until the owner chooses one, nothing here can be
-# published by accident.
+license = "MIT"
+# Not published yet: the owner decides when, crate by crate. This line stops
+# a publication by accident, and it is removed for the first one.
 publish = false
 keywords = ["adsb", "aviation", "efb", "recorder", "gdl90"]
 categories = ["aerospace", "command-line-utilities"]

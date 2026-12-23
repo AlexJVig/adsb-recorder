@@ -17,6 +17,9 @@ Every line has a `type`: `header`, `event`, `note` or `footer`.
 4. A reader ignores fields that it does not know, and lines with a `type`
    that it does not know. A reader refuses a `version` that it does not know.
 5. A new way to receive adds new `src` labels and nothing else.
+6. Lines are in the order in which they were written. That is close to the
+   order of time, but two sources can cross by a small amount. A reader that
+   needs the exact order sorts by `t`.
 
 ## Line 1: the header
 
