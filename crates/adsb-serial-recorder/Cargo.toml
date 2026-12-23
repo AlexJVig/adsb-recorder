@@ -17,3 +17,5 @@ workspace = true
 
 [dependencies]
 adsb-recorder-core.workspace = true
+lexopt = "0.3"
+serialport = { version = "4.10", default-features = false }
