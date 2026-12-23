@@ -1,0 +1,14 @@
+# Build output
+/target/
+
+# Recordings hold positions and nearby aircraft: they are personal data and
+# never belong in the repository. Test fixtures live in a crate's tests/data/
+# folder and are made by hand or by a simulator, never from a real flight.
+/recordings/
+/*.jsonl
+*.jsonl.gz
+
+# Editors and macOS
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# No license is chosen yet. Until the owner chooses one, nothing here can be
+# published by accident.
+publish = false
+keywords = ["adsb", "aviation", "efb", "recorder", "gdl90"]
+categories = ["aerospace", "command-line-utilities"]
+
+[workspace.dependencies]
+adsb-recorder-core = { path = "crates/adsb-recorder-core", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

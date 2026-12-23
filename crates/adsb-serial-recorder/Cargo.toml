@@ -1,0 +1,18 @@
+[package]
+name = "adsb-serial-recorder"
+description = "Records what an ADS-B receiver sends over a serial port or a USB serial cable."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "adsbrec-serial"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+adsb-recorder-core.workspace = true
