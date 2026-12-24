@@ -27,22 +27,60 @@ It is a family of small Rust crates. You build only the ones you need.
 | `adsb-recorder-core` | Yes | Not yet |
 | `adsb-wifi-recorder` | Yes, against simulated receivers | Not yet |
 | `adsb-serial-recorder` | Yes, against a simulated port | No |
-| `adsb-bluetooth-recorder` | Only the parts with no radio | No |
+| `adsb-bluetooth-recorder` | Only the parts with no radio. The code that talks to the radio has never run | No |
+
+All of it was written and tested on a Mac. For Linux, the first three crates
+are only checked to compile.
 
 ## Use
 
     cargo run -p adsb-wifi-recorder -- stratux
     cargo run -p adsb-wifi-recorder -- sentry
     cargo run -p adsb-wifi-recorder -- generic --udp-port 4000
-    cargo run -p adsb-serial-recorder -- /dev/tty.usbserial-0001 --baud 38400
+    cargo run -p adsb-serial-recorder -- /dev/cu.usbserial-0001 --baud 38400
     cargo run -p adsb-bluetooth-recorder -- --scan
 
-Each command has `--help`. Stop a recording with Ctrl-C.
+Each command has `--help`. Stop a recording with Ctrl-C. The recording is one
+`.jsonl` file in the current folder, and a file that exists is never written
+over.
+
+### Over Wi-Fi
+
+1. Join the receiver's Wi-Fi network with the computer.
+2. Close every EFB app on that computer: only one program can have UDP port
+   4000.
+3. Start the command. If the system asks whether the program may accept
+   incoming connections, allow it: the data comes in as UDP.
+
+What each profile reads, and what it sends:
+
+- `stratux` reads UDP, two WebSockets and three status pages. It changes
+  nothing on the Stratux. It does not ask for the Stratux's settings, because
+  that page holds Wi-Fi passwords.
+- `sentry` reads UDP, two WebSockets and two pages, and it makes **one
+  change**: if the stream has no standard GDL 90 heartbeat, it turns on the
+  Sentry's "Compatibility Mode", and turns it off again when the recording
+  stops. `--no-switch` prevents the change. The facts about the Sentry are
+  from a third party's notes and are not confirmed.
+- `generic` only listens on UDP. It sends nothing.
+
+When a receiver goes silent, the recorder says so on the screen and in the
+file, and it keeps listening. A WebSocket that has died is connected again.
+Nothing needs a restart.
+
+### To build
+
+A recent Rust: it is built and tested with 1.100, and no older version was
+tried. The core, Wi-Fi and serial crates need nothing else. The
+Bluetooth crate needs nothing else on macOS; on Linux it needs the D-Bus
+development package and `pkg-config`.
 
 ## Notices
 
-- A recording holds the receiver's position and the aircraft near it. Treat
-  it as personal data. The repository ignores recordings.
+- A recording holds the receiver's position and the aircraft near it. It can
+  also hold what a receiver's status pages say, such as its name and its
+  version. Treat it as personal data, and read it before you give it to
+  someone. The repository ignores recordings.
 - This is a test tool. It is not for navigation, and no part of it is
   approved or certified by the FAA or by any maker of a receiver.
 - It is not affiliated with any maker of a receiver or of an EFB app. Product
@@ -56,3 +94,8 @@ Each command has `--help`. Stop a recording with Ctrl-C.
 ## License
 
 MIT. See [LICENSE](LICENSE). The crates are not published yet.
+
+The crates they depend on have their own licenses, all of which allow this
+use. Two are not MIT or Apache-2.0: `serialport` (MPL-2.0), in the serial
+crate, and `btleplug` (BSD-3-Clause), in the Bluetooth crate. A program built
+from them and given to others must carry their notices.

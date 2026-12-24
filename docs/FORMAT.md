@@ -39,6 +39,10 @@ Every line has a `type`: `header`, `event`, `note` or `footer`.
 | `sources` | list of strings | The `src` labels that the recorder planned at the start. More can appear later |
 | `meta` | object of strings | Optional. Small facts for a person, such as the receiver's address |
 
+The Wi-Fi crate lists its `udp:`, `ws:` and `http:GET` labels in `sources`.
+The label of a request that it sends only when it is needed, such as the
+Sentry's `http:POST`, is not in the list: it appears if it is sent.
+
 The wall clock is used for the header only. A computer on a receiver's Wi-Fi
 often has no internet, and its clock can be wrong: the times of the events do
 not depend on it.
@@ -73,7 +77,7 @@ payloads use `hex`. An empty payload is `"hex":""`.
 | `ws:<path>` | One WebSocket message | Wi-Fi crate |
 | `http:<METHOD> <path>` | `out`: the request as sent. `in`: the complete answer, with its headers | Wi-Fi crate |
 | `serial:<device>` | One read from the port | Serial crate |
-| `ble:<service uuid>/<characteristic uuid>` | One notification or one read | Bluetooth crate |
+| `ble:<service uuid>/<characteristic uuid>` | One notification or indication | Bluetooth crate |
 
 ## A note
 

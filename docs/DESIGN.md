@@ -20,12 +20,14 @@ time of each piece, into one file that can be read again. See
    a receiver's commands to restart, shut down, update or configure.
 4. **Say clearly what you see.** The computer on a receiver's Wi-Fi has no
    internet, and the person may be alone with the tool. The status line shows
-   what arrives, and an alarm says at once when a source goes silent.
+   what arrives, and an alarm says at once when a source goes silent. One
+   exception: the Bluetooth crate has no silence alarm (see its section).
 5. **Lose one second at most.** The file is written and synced to the disk
    each second. A crash or a pulled power cable loses no more than that.
 6. **Few dependencies, all pure Rust to build.** Each dependency is named in
    this document with its reason. No dependency may need a C compiler or a C
-   library to be installed. Our own code has no `unsafe`.
+   library to be installed. Our own code has no `unsafe`. One exception, for
+   one crate on one system: the Bluetooth crate on Linux (see its section).
 
 ## The crates
 
@@ -87,9 +89,10 @@ pub struct SessionConfig {
     pub sources: Vec<String>,      // planned src labels, for the header
     pub meta: BTreeMap<String, String>,
     pub gdl90_sources: Vec<String>, // src labels whose payloads are GDL 90
-    pub silence_alarm: Duration,   // default 5 s
+    pub silence_alarm: Duration,   // default 5 s; Duration::MAX for no alarm
     pub max_duration: Option<Duration>,
     pub status: StatusMode,        // Stderr or Quiet
+    pub status_names: BTreeMap<String, String>, // short names for the status line, by src label
 }
 
 impl SessionConfig {
@@ -126,6 +129,12 @@ impl Sink {   // Clone + Send + Sync
 - The order in a link crate's `main`: `create`, `install_ctrl_c`, start the
   sources with clones of the sink and the stop flag, `run()`, add the last
   records, `finish()`.
+- A link crate whose library owns the session calls `install_ctrl_c` in its
+  `main`, on a flag of its own, before `create`. The library passes that flag
+  on to the session's flag.
+- `status_names` gives a source a short name in the status line. The file,
+  the alarms, the alerts and the summary always have the full label, so that
+  a line on the screen can be found in the file.
 
 ### Status
 
@@ -138,8 +147,11 @@ terminal, one line each 10 seconds. Alarms are full lines that stay.
    00:12:24  data is back on udp:4000 after 15 s
 ```
 
+- A source is shown by its short name, if `status_names` has one, else by its
+  label.
 - A source gets the silence alarm only after it has given data one time. A
-  source that never gave data is shown as `waiting`.
+  source that never gave data is shown as `waiting`. With a `silence_alarm`
+  of `Duration::MAX` there is no silence alarm at all.
 - An `http:` source is not in the status line and gets no silence alarm: it
   speaks one time and then is silent by design.
 - The GDL 90 numbers are rates in the last second, summed over all GDL 90
@@ -161,57 +173,117 @@ Command `adsbrec-wifi <profile> [options]`.
 
 ### Sources
 
-- **UDP** (`udp:<port>`): binds `0.0.0.0:<port>` before all else, because a
+- **UDP** (`udp:<port>`): binds the port on `0.0.0.0`, or on the `--bind`
+  address, before all else, because a
   Stratux sends only to an open port. One datagram is one event, as `hex`,
-  with the sender as `peer`.
+  with the sender as `peer`. If another program has the port, the recorder
+  says so and makes no file.
 - **WebSocket** (`ws:<path>`): a client to `ws://<host>:<port><path>`. A text
   message is `text`, a binary message is `hex`. When the connection closes or
   fails: a note, and a new try after 2 s, then longer, to 10 s at most. Each
   connect and disconnect is a note.
+
+  A connection can also die with no close, when a receiver restarts or the
+  Wi-Fi drops. A ping cannot find this out (a Stratux's `/status` never
+  answers one), so the test is silence. A profile says for each path if it is
+  *steady*: the receiver sends on it at least each few seconds, whatever
+  happens in the air.
+  - A steady stream with no frame of any kind (a ping counts) for 15 s,
+    counted from the connect or the last frame, is taken for dead: an alert,
+    the connection is dropped with no close frame, and it is made again.
+  - A stream that is not steady cannot judge by itself, so it follows. A
+    count that all the streams share goes up each time a steady stream loses
+    its connection (closed, failed or found dead), and again when it is
+    connected again. When the count has gone up and the following stream has
+    had no frame for 15 s, its connection is made again, with an `info` note.
+    Only a frame that comes after it saw the count go up shows that its
+    connection lives: one from before can have come just before the link
+    died. The count goes up at the return too, because the link can die
+    between the loss and the return.
+  - For a steady stream, the wait goes back to 2 s only once a frame has
+    come, so that a receiver that accepts and then says nothing is not asked
+    each 2 s.
+  - Not found: a following stream whose own connection dies while the steady
+    one lives. And a quiet following stream can be connected again one or two
+    times with no need, after a loss of the steady one.
+  - A text message that is not valid UTF-8 is not recorded: the WebSocket
+    library refuses it, and the connection is made again.
 - **HTTP** (`http:<METHOD> <path>`): plain HTTP/1.1 on a TCP socket, written
   by hand, with `Connection: close` and `Accept-Encoding: identity`. The
   request as sent is an `out` event. The complete answer, headers included,
   is an `in` event: `text` if it is valid UTF-8, else `hex`. A failure is a
-  note, and the recording continues.
+  note, and the recording continues. An answer ends when the receiver closes
+  the connection or when its `Content-Length` is complete. Limits: 5 s to
+  connect, 5 s with nothing new, 30 s in all, 8 MB. What has come is recorded
+  also when a limit cuts it, with a note. The GET requests of a profile run
+  one after the other at the start.
 
 ### Profiles
 
 | Profile | Host | UDP | WebSockets | HTTP GET at the start | Sent to the receiver |
 |---|---|---|---|---|---|
-| `stratux` | `192.168.10.1` | 4000 | `/traffic`, `/status` | `/getStatus`, `/getSettings`, `/getSituation`, `/getTowers` | Nothing |
-| `sentry` | `192.168.4.1` | 4000 | `/`, `/stats` | `/?action=get`, `/settings/?action=get` | The mode switch only |
+| `stratux` | `192.168.10.1` | 4000 | `/traffic`, `/status` (steady) | `/getStatus`, `/getSituation`, `/getTowers` | Nothing |
+| `sentry` | `192.168.4.1` | 4000 | `/` (steady), `/stats` (steady) | `/?action=get`, `/settings/?action=get` | The mode switch only |
 | `generic` | none | 4000 | none | none | Nothing |
 
 A profile is a small table in its own file. It names no behavior that the
 sources do not have.
+
+**No settings of a Stratux.** The `stratux` profile does not ask for
+`/getSettings`, although that request only reads. By Stratux's public source,
+the answer is all the settings, and they hold Wi-Fi passwords: the Stratux's
+own, and on some versions those of other networks that it joins. A recording
+is copied and shared, and the recorder decodes nothing, so it cannot leave a
+field out. A test fails if a profile asks for a settings page. The Sentry's
+`/settings/?action=get` is the one exception for now, because it is not
+confirmed what a Sentry answers there.
 
 **The Sentry's mode switch**, the one thing that a recorder sends:
 
 - A Sentry starts in a mode that only ForeFlight can read. Its stream then has
   only the message IDs `0x25` and `0x26`. In "Compatibility Mode" it sends
   standard GDL 90, and the heartbeat `0x00` is there.
-- The recorder first records 8 seconds as they are. If it then sees data, and
-  no heartbeat, it sends `POST /settings/?action=set` with the JSON body
-  `{"publicGDL90": true}`, and writes a note.
-- If the stream later loses its heartbeat again (the Sentry was switched off
-  and on), the recorder sends the switch again.
-- At the stop, if the recorder turned the mode on, it sends
-  `{"publicGDL90": false}`, so that the Sentry is as it was.
-- `--no-switch` sends nothing at all. `--keep-mode` does not set it back.
+- The recorder records the stream as it is. When UDP data has come for 8
+  seconds with no heartbeat in it, it sends `POST /settings/?action=set` with
+  the JSON body `{"publicGDL90": true}`, and says so in a note and on the
+  screen. The 8 seconds count from the latest of: the first datagram, the
+  first one after a silence of 8 seconds or more, the last heartbeat, the last
+  sending. So a Sentry that is already in Compatibility Mode is not touched,
+  and a Sentry that was switched off and on gets the switch again.
+- With no UDP data at all, nothing is sent: there is nothing to judge by.
+- At the stop, if the recorder sent the switch, it sends
+  `{"publicGDL90": false}`, so that the Sentry is as it was. It does so also
+  when the answer to the switch was bad or missing, because the request can
+  have taken effect. The exchange is in the file.
+- `--no-switch` never sends the switch; the GET requests and the WebSockets
+  stay. `--keep-mode` does not set it back.
+- A recorder that is killed, or that gets a second Ctrl-C, cannot set the mode
+  back. By the same notes, a Sentry leaves the mode by itself at its next
+  power-up.
 - These facts are from a third party's notes on one Sentry Plus firmware.
   They are not confirmed by us.
 
 **The Stratux's sleep logic.** A Stratux stops sending UDP to a client that
-does not answer its pings, or whose port 4000 is closed. When UDP is silent
-and a WebSocket or an HTTP request of the same run worked, the recorder says
-so in a note and on the screen: the receiver is there, but it sends no UDP,
-and on a Mac the firewall's stealth mode can be the cause.
+does not answer its pings, or whose port 4000 is closed. When UDP has been
+silent for 10 s and a WebSocket or an HTTP request of the same run worked, the
+recorder says so in a note and on the screen, one time in a run: the receiver
+answers, but no UDP data arrives. On a Mac the firewall can block incoming
+connections for the program, or its stealth mode can keep the Mac from
+answering the pings.
 
 ### Options
 
 `--host <ip>`, `--http-port <n>` (default 80), `--udp-port <n>`,
-`--out <file>`, `--seconds <n>`, `--no-switch`, `--keep-mode`, `--quiet`,
-`--help`, `--version`.
+`--bind <ip>` (default `0.0.0.0`), `--out <file>`, `--seconds <n>`,
+`--no-switch`, `--keep-mode`, `--quiet`, `--help` (`-h`), `--version` (`-V`).
+
+- `--host` and `--http-port` are refused with `generic`, which connects to
+  nothing.
+- Exit status: 0 for a recording that ended cleanly, 2 for wrong arguments, 1
+  for every other error. The serial and Bluetooth commands do the same.
+- Outside the status line, the command writes two lines to stderr, unless
+  `--quiet`: where it records to, and, before it sets a Sentry back, that
+  Ctrl-C must not be pressed now.
 
 ### Dependencies of the Wi-Fi crate
 
@@ -223,42 +295,94 @@ and on a Mac the firewall's stealth mode can be the cause.
 ## Serial: `adsb-serial-recorder`
 
 Command `adsbrec-serial <device> [--baud <n>] [--text] [--out <file>]
-[--seconds <n>]`, and `adsbrec-serial --list`.
+[--seconds <n>] [--quiet]`, and `adsbrec-serial --list`. Also `--help` and
+`--version`.
 
-- Source `serial:<device>`. Each read that gives bytes is one event, as `hex`
-  (or `text` with `--text`, for a port that sends lines such as NMEA).
-- 8 data bits, no parity, 1 stop bit. The default speed is 38400.
+- Source `serial:<device>`, the path as given. Each read that gives bytes is
+  one event, as `hex` (or `text` with `--text`, when the read is valid UTF-8,
+  for a port that sends lines such as NMEA). A read is at most 4096 bytes.
+- The port is opened before the file is made. If that fails, there is no file.
+- 8 data bits, no parity, 1 stop bit, no flow control. The default speed is
+  38400. On macOS, `--baud 0` leaves the speed as it is: a virtual port there
+  takes none. The tests need this, because their simulated port is a
+  pseudo-terminal.
+- The header's `meta` holds `framing` (`8N1`) and `baud` (not with `--baud 0`).
 - The source is marked as GDL 90 for the status, unless `--text` is given.
-- When the port fails: a note, and a new try each 2 s.
+- When the port fails, or a read gives nothing: an alert, and a new try to
+  open it each 2 s, with an `info` note when it is open again.
+- Nothing is sent to the device.
+- `--list` opens no port. On Linux it reads `/sys/class/tty` (the `libudev`
+  feature of `serialport` is off, because it needs a C library). Some
+  built-in ports can be missing from that list. A path given directly still
+  opens.
 - A classic Bluetooth serial device shows as a serial port on macOS, so this
-  crate records it too.
+  crate records it too. `--list` on macOS does not say that it is Bluetooth.
 - Not tried on a real receiver.
 
 | Crate | Why plain code will not do |
 |---|---|
-| `serialport`, with no default features | To set the speed and to list ports needs each system's own calls |
+| `serialport`, with no default features | To set the speed and to list ports needs each system's own calls. Its license is MPL-2.0: we use it as it is and change nothing in it. On Linux with glibc it brings `unescaper`, which is `MIT OR GPL-3.0-only`: we take MIT |
 | `lexopt` | As above |
 
 ## Bluetooth: `adsb-bluetooth-recorder`
 
 Command `adsbrec-bluetooth --scan [--seconds <n>]` lists the devices in
 range. `adsbrec-bluetooth <name or id> [--characteristic <uuid>]...
-[--out <file>] [--seconds <n>]` records.
+[--out <file>] [--seconds <n>] [--scan-seconds <n>] [--quiet]` records. Also
+`--help` and `--version`.
 
 - Bluetooth LE only, as a central.
-- It connects, finds the services, and subscribes to each characteristic that
-  can notify or indicate, or only to those that are named.
+- The device is the one with that id, else with that name, else with that name
+  ignoring case. Two matches are an error that lists them. On macOS the id is
+  a UUID that macOS makes up for this Mac, not the hardware address.
+- The device is found and connected before the file is made. If that fails,
+  there is no file, and no new try.
+- It subscribes to each characteristic that can notify or indicate, or only to
+  those that are named.
 - Source `ble:<service uuid>/<characteristic uuid>`. Each notification is one
-  event, as `hex`.
-- It writes to no characteristic, except what a subscription itself needs.
-- When the connection fails: a note, and a new try.
-- Not tried on a real receiver. The parts with no radio have tests.
+  event, as `hex`, with the device id as `peer`. Each service and
+  characteristic of the device is written as an `info` note. The header's
+  `meta` holds `device` and `name`.
+- A label is too long for the status line, so each source has a short name
+  there. A UUID of the Bluetooth standard
+  (`0000xxxx-0000-1000-8000-00805f9b34fb`) is shown as its four hex digits
+  (`ble:2a37`), any other as its first eight (`ble:6e400003`). Sources that
+  would get the same name get the service in front (`ble:180d/2a37`). If they
+  are then still the same, they keep the full label.
+- There is no silence alarm. Nothing says how often a characteristic sends,
+  so one that rightly sends seldom would raise it again and again. A lost
+  connection gives an alert. A device that stays connected and stops sending
+  gives no alarm: only the rate in the status line, `0/s`, shows it.
+- It writes to no characteristic and reads none, except what a subscription
+  itself needs. It has no pairing code.
+- When the connection is lost: an alert, then each 3 s a new scan and a try to
+  connect and subscribe, with an `info` note when it is back.
+- `Session::run()` is not asynchronous. It runs on the main thread, and the
+  Bluetooth work runs on a second thread that owns a small tokio runtime.
+- **Not tried on a real receiver, and not run against a radio at all.** Only
+  the parts with no radio have tests. The code that talks to the radio is in
+  one file, `radio.rs`, written from the library's source and examples.
+
+Known limits, from reading the library:
+
+- If more than 256 notifications wait in the library's queue, it drops some
+  and tells nobody. So a file from a very fast device may not be complete.
+- A device that is connected to another app may not advertise, and then the
+  scan does not find it.
+- On macOS the first use shows a permission prompt for the terminal app.
+
+**The exception to rule 6.** On macOS `btleplug` needs nothing but the
+system's own framework. On Linux it talks to BlueZ through the D-Bus C
+library: to build this crate there, that library's development package and
+`pkg-config` must be installed. That holds for this crate only: the other
+crates build with no C on every system.
 
 | Crate | Why plain code will not do |
 |---|---|
-| `btleplug` | Bluetooth LE needs each system's own framework |
-| `tokio`, with few features | `btleplug` is asynchronous and needs a runtime |
-| `futures` or `tokio-stream` | To read `btleplug`'s notification stream |
+| `btleplug` | Bluetooth LE needs each system's own framework. Its license file says BSD-3-Clause: a program that is given to others must carry that notice |
+| `tokio`, with `rt` and `time` only | `btleplug` is asynchronous and needs a runtime |
+| `tokio-stream`, with no default features | To read `btleplug`'s notification stream |
+| `uuid`, with no default features | To name characteristics. `btleplug` does not re-export it |
 | `lexopt` | As above |
 
 ## Tests and checks
@@ -266,16 +390,38 @@ range. `adsbrec-bluetooth <name or id> [--characteristic <uuid>]...
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test --workspace`
-- `cargo check --target aarch64-unknown-linux-musl -p adsb-recorder-core -p adsb-wifi-recorder`
-  (the core and the Wi-Fi crate must build for a Raspberry Pi)
+- `cargo check --target aarch64-unknown-linux-musl -p adsb-recorder-core -p adsb-wifi-recorder -p adsb-serial-recorder`
+  (these three must build for a Raspberry Pi with no C. The Bluetooth crate
+  is not in this check: see its section)
 
 Tests use no real receiver and no fixed port. A test makes its own simulated
-receiver on `127.0.0.1` with ports that the system chooses.
+receiver: on `127.0.0.1` with ports that the system chooses, or a
+pseudo-terminal for a serial port. No test touches Bluetooth. The Wi-Fi and
+serial crates also run their built commands, with a real Ctrl-C.
 
 ## To confirm on real receivers
 
-- Stratux: the paths above, and what its `/status` stream holds.
-- Stratux: that a Mac in firewall stealth mode gets no UDP.
-- Sentry: all the facts of the mode switch, and if its HTTP answers come
+Nothing in this repository has run against a real receiver yet.
+
+- Stratux: that the paths answer, and what its `/status` stream holds.
+- Stratux: that a Mac in firewall stealth mode gets no UDP, and that the hint
+  then appears.
+- Stratux: what a recording shows when the stream stalls, which is the reason
+  for this tool.
+- Sentry: that its usual mode has no heartbeat, and that `0x25` and `0x26`
+  come more often than each 8 s. If not, the switch is never sent.
+- Sentry: that the POST path and body work, that `false` sets it back, and
+  that the mode ends at a power-up.
+- Sentry: the WebSocket paths `/` and `/stats`, that it copes with two GET
+  requests and two WebSockets at one time, and if its HTTP answers come
   compressed in spite of `Accept-Encoding: identity`.
-- macOS: which permission prompts appear (local network, Bluetooth).
+- Sentry: what `/settings/?action=get` answers. If it holds a password, the
+  profile must not ask for it.
+- Serial: a real USB adapter at 38400, what a pulled cable does, and that
+  nothing leaves the TX line when the port opens (the system raises DTR and
+  RTS, which resets some boards).
+- Bluetooth: all of it.
+- macOS: which permission prompts appear (firewall, local network,
+  Bluetooth).
+- Linux: nothing has run there. The three crates above are only checked to
+  compile for it.
