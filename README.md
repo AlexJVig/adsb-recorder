@@ -34,6 +34,13 @@ are only checked to compile.
 
 ## Use
 
+The crates are on crates.io. Install the command that you need:
+
+    cargo install adsb-wifi-recorder
+    adsbrec-wifi stratux
+
+Or, from a copy of this repository, with no install:
+
     cargo run -p adsb-wifi-recorder -- stratux
     cargo run -p adsb-wifi-recorder -- sentry
     cargo run -p adsb-wifi-recorder -- generic --udp-port 4000
@@ -95,7 +102,7 @@ development package and `pkg-config`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The crates are not published yet.
+MIT. See [LICENSE](LICENSE).
 
 The crates they depend on have their own licenses, all of which allow this
 use. Two are not MIT or Apache-2.0: `serialport` (MPL-2.0), in the serial
