@@ -60,3 +60,8 @@ pub mod session;
 pub mod stats;
 pub mod status;
 pub mod writer;
+
+/// The example of the crate's README, so that the tests compile it.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExample;
