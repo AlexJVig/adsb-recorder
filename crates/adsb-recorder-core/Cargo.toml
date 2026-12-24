@@ -3,10 +3,11 @@ name = "adsb-recorder-core"
 description = "The shared part of the ADS-B recorder family: the recording file, the clock, the writer, the reader and the live status. It has no link code."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 keywords.workspace = true
-categories.workspace = true
+categories = ["aerospace", "development-tools::testing"]
 
 [lints]
 workspace = true

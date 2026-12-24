@@ -3,7 +3,7 @@
 //! has no link code.
 //!
 //! A recording holds what a receiver sends, byte for byte, with the time of
-//! each piece. See `docs/DESIGN.md` and `docs/FORMAT.md` in the repository.
+//! each piece. The module [`mod@format`] describes the file.
 //!
 //! A link crate records with a [`session::Session`]. Its source threads give
 //! each unit to a [`session::Sink`].
@@ -53,6 +53,10 @@
 #![warn(missing_docs)]
 
 pub mod clock;
+/// The description of the recording file. This module has no code.
+///
+#[doc = include_str!("../FORMAT.md")]
+pub mod format {}
 pub mod gdl90;
 pub mod reader;
 pub mod record;

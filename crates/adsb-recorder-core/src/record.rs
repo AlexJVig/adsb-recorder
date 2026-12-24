@@ -1,4 +1,4 @@
-//! The lines of a recording file, version 1. See `docs/FORMAT.md`.
+//! The lines of a recording file, version 1. See [`crate::format`].
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -406,7 +406,7 @@ mod tests {
         Record::from_line(line.as_bytes()).unwrap_err().to_string()
     }
 
-    /// The lines of docs/FORMAT.md, character for character.
+    /// The lines of FORMAT.md, character for character.
     const HEADER: &str = r#"{"type":"header","format":"adsb-recorder","version":1,"started_unix_ms":1798049045123,"started_utc":"2026-12-23T18:04:05.123Z","tool":"adsb-wifi-recorder 0.1.0","profile":"stratux","os":"macos","sources":["udp:4000","ws:/traffic","ws:/status"],"meta":{"host":"192.168.10.1"}}"#;
     const EVENT_HEX: &str = r#"{"type":"event","t":1234567890,"src":"udp:4000","dir":"in","peer":"192.168.10.1:41234","hex":"7e008141dbd00802b38b7e"}"#;
     const EVENT_TEXT: &str = r#"{"type":"event","t":1300000000,"src":"ws:/traffic","dir":"in","text":"{\"Icao_addr\":10560325}"}"#;

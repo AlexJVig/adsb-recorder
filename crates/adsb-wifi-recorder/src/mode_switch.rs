@@ -1,5 +1,6 @@
 //! The Sentry's mode switch: the one thing that a recorder sends that changes a
-//! receiver. See "The Sentry's mode switch" in `docs/DESIGN.md`.
+//! receiver. The family's design document has it under "The Sentry's mode
+//! switch".
 
 use std::io::{self, Write};
 use std::net::SocketAddr;

@@ -38,6 +38,9 @@ Version 1. One JSON object on each line (JSON Lines), UTF-8:
 A reader ignores fields and line types that it does not know, and refuses a
 version that it does not know.
 
+The whole description is in `FORMAT.md` of this crate, and in its
+documentation as the module `format`.
+
 ## Read a recording
 
 ```rust,no_run

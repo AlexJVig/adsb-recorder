@@ -3,6 +3,7 @@ name = "adsb-bluetooth-recorder"
 description = "Records what an ADS-B receiver sends as Bluetooth LE notifications."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 keywords.workspace = true

@@ -3,9 +3,9 @@
 //!
 //! It only reads. Nothing is ever written to the port.
 //!
-//! [`record`] makes one recording, in the format of `docs/FORMAT.md`.
-//! [`list_ports`] lists the serial ports of the system. See `docs/DESIGN.md`
-//! in the repository.
+//! [`record`] makes one recording, in the format that
+//! [`adsb_recorder_core::format`] describes. [`list_ports`] lists the serial
+//! ports of the system.
 
 #![warn(missing_docs)]
 

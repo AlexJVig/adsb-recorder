@@ -4,7 +4,8 @@
 
 To record what an ADS-B receiver sends to an EFB app, byte for byte, with the
 time of each piece, into one file that can be read again. See
-[FORMAT.md](FORMAT.md) for the file.
+[FORMAT.md](../crates/adsb-recorder-core/FORMAT.md), in the core crate, for the
+file.
 
 ## Rules
 

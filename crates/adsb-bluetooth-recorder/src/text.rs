@@ -33,7 +33,7 @@ pub fn parse_uuid(text: &str) -> Option<Uuid> {
 }
 
 /// The `src` label of a characteristic: `ble:<service>/<characteristic>`, as
-/// `docs/FORMAT.md` says.
+/// [`adsb_recorder_core::format`] says.
 pub fn label(service: &Uuid, characteristic: &Uuid) -> String {
     // The `Display` form of a UUID is lowercase, 8-4-4-4-12.
     format!("ble:{service}/{characteristic}")

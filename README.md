@@ -89,7 +89,9 @@ development package and `pkg-config`.
 ## Documents
 
 - [docs/DESIGN.md](docs/DESIGN.md): how the family is built, and its rules.
-- [docs/FORMAT.md](docs/FORMAT.md): the recording file, version 1.
+- [crates/adsb-recorder-core/FORMAT.md](crates/adsb-recorder-core/FORMAT.md):
+  the recording file, version 1. It is in the core crate, so that the
+  published crate has it.
 
 ## License
 

@@ -19,7 +19,7 @@
 //! - [`record`]: what goes into the recording file.
 //! - [`radio`]: the only part that talks to the radio.
 //!
-//! See `docs/DESIGN.md` and `docs/FORMAT.md` in the repository.
+//! The recording file is described in [`adsb_recorder_core::format`].
 
 #![warn(missing_docs)]
 

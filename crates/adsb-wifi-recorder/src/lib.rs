@@ -3,7 +3,7 @@
 //!
 //! [`record`] runs one whole recording. The command `adsbrec-wifi` reads its
 //! arguments with [`args::parse`] and calls it. The file that it makes is that
-//! of [`adsb_recorder_core`]. See `docs/DESIGN.md` in the repository.
+//! of [`adsb_recorder_core`], described in [`adsb_recorder_core::format`].
 //!
 //! ```no_run
 //! use adsb_wifi_recorder::{Config, Profile, record};

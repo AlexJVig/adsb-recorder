@@ -5,6 +5,8 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+# The oldest Rust that the workspace was built with. No older one was tried.
+rust-version = "1.98"
 license = "MIT"
 # Not published yet: the owner decides when, crate by crate. This line stops
 # a publication by accident, and it is removed for the first one.
