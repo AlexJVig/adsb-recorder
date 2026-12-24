@@ -8,6 +8,7 @@ edition = "2024"
 # The oldest Rust that the workspace was built with. No older one was tried.
 rust-version = "1.98"
 license = "MIT"
+repository = "https://github.com/AlexJVig/adsb-recorder"
 # Not published yet: the owner decides when, crate by crate. This line stops
 # a publication by accident, and it is removed for the first one.
 publish = false

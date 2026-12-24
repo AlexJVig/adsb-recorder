@@ -70,9 +70,9 @@ Nothing needs a restart.
 
 ### To build
 
-A recent Rust: it is built and tested with 1.100, and no older version was
-tried. The core, Wi-Fi and serial crates need nothing else. The
-Bluetooth crate needs nothing else on macOS; on Linux it needs the D-Bus
+Rust 1.98 or later: it is built and tested with 1.100, and checked to
+compile with 1.98. No older version was tried. The core, Wi-Fi and serial
+crates need nothing else. The Bluetooth crate needs nothing else on macOS; on Linux it needs the D-Bus
 development package and `pkg-config`.
 
 ## Notices

@@ -20,6 +20,9 @@ need:
 | `adsb-serial-recorder` | Records from a serial port or a USB serial cable | `adsbrec-serial` |
 | `adsb-bluetooth-recorder` | Records Bluetooth LE notifications | `adsbrec-bluetooth` |
 
+The source of the family and its design document are at
+<https://github.com/AlexJVig/adsb-recorder>.
+
 ## The recording file
 
 Version 1. One JSON object on each line (JSON Lines), UTF-8:
